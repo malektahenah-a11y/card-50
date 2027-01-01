@@ -1,0 +1,265 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>ذاكرة الحيوانات</title>
+<meta name="claude:search" content="لعبة ذاكرة عربية لمطابقة أزواج الحيوانات، للاعب واحد أو لاعبين، ببطاقات ملونة تحمل أسماء الألوان مع كشف مؤقت ومساعدات.">
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@600;900&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;overflow:hidden}
+:root{padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0)}
+body{display:flex;flex-direction:column;gap:6px;padding:8px;background:#123c3a;color:#fff;font-family:Cairo,Tahoma,sans-serif}
+header,nav{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;align-items:center}
+button,select{font:600 14px Cairo,Tahoma,sans-serif;border:0;border-radius:8px;padding:4px 10px;background:#f4fbf8;color:#123c3a;cursor:pointer}
+button:disabled{opacity:.45;cursor:default}
+:focus-visible{outline:3px solid #ffd447;outline-offset:2px}
+.p{padding:2px 10px;border-radius:8px;border:2px solid #ffffff44;font-size:13px}
+input{font:600 14px Cairo,Tahoma,sans-serif;width:96px;border:0;border-radius:8px;padding:4px 8px;text-align:center}
+#msg{font-size:13px}[hidden]{display:none!important}
+.p.on{background:#ffd447;border-color:#ffd447;color:#123c3a}
+#board{flex:1;min-height:0;display:grid;gap:5px;width:100%;max-width:1100px;margin:auto;grid-template-columns:repeat(var(--c),minmax(0,1fr));grid-template-rows:repeat(var(--r),minmax(0,1fr))}
+.card{container-type:size;min-width:0;min-height:0;padding:0;overflow:hidden;transition:transform .15s}
+.card span{display:flex;height:100%;flex-direction:column;align-items:center;justify-content:center;line-height:1.3}
+.card b{font-size:min(22cqw,30cqh)}
+.card i{font-style:normal;font-size:min(48cqw,48cqh)}
+.card small{font-size:min(18cqw,20cqh)}
+.card.open{background:#fff!important;color:#123c3a!important}
+.card.done{background:#bdf0c8!important;color:#123c3a!important;opacity:.75}
+.card.flip{transform:scaleX(.06)}
+#modal{position:fixed;inset:0;background:#000b;display:none;place-items:center;padding:16px}
+#modal div{background:#fff;color:#123c3a;border-radius:16px;padding:20px 28px;text-align:center}
+#modal button{background:#123c3a;color:#fff;margin-top:12px}
+@media (max-height:500px){body{gap:4px;padding:4px}button,select{font-size:12px;padding:1px 8px}.p{font-size:12px;padding:0 8px}}
+@media (prefers-reduced-motion:reduce){.card{transition:none}}
+</style>
+</head>
+<body>
+<header>
+  <select id="mode" aria-label="عدد اللاعبين"><option value="1">لاعب واحد</option><option value="2">لاعبان</option><option value="3">3 لاعبين</option><option value="4">4 لاعبين</option></select>
+  <select id="size" aria-label="عدد البطاقات"><option value="16">16 بطاقة</option><option value="50">50 بطاقة</option><option value="60">60 بطاقة</option></select>
+  <label>ثواني الكشف <select id="sec"><option>2</option><option selected>3</option><option>5</option><option>8</option><option>10</option><option>15</option></select></label>
+  <button id="new">لعبة جديدة</button>
+</header>
+<nav>
+  <button id="create">إنشاء غرفة</button>
+  <input id="code" inputmode="numeric" maxlength="4" placeholder="رمز الغرفة" aria-label="رمز الغرفة">
+  <button id="join">انضمام</button>
+  <button id="skip" hidden>تخطي الدور</button>
+  <button id="leave" hidden>خروج</button>
+  <span id="msg" role="status"></span>
+</nav>
+<nav>
+  <span class="p" id="p0"></span><span class="p" id="p1"></span><span class="p" id="p2"></span><span class="p" id="p3"></span>
+  <button id="peek">كشف الكل</button>
+  <button id="one">اكشف بطاقة</button>
+  <button id="two">اكشف زوجاً</button>
+</nav>
+<main id="board"></main>
+<div id="modal" role="dialog" aria-modal="true"><div><h2 id="title"></h2><p id="result"></p><button id="again">العب مرة أخرى</button></div></div>
+<script>
+const $=id=>document.getElementById(id);
+const animals='🦁 أسد,🐯 نمر,🐘 فيل,🦒 زرافة,🐒 قرد,🐼 باندا,🐨 كوالا,🐸 ضفدع,🐰 أرنب,🦊 ثعلب,🐻 دب,🐺 ذئب,🐴 حصان,🦓 حمار وحشي,🐄 بقرة,🐑 خروف,🐪 جمل,🐱 قطة,🐶 كلب,🐧 بطريق,🦉 بومة,🐢 سلحفاة,🐬 دلفين,🐙 أخطبوط,🦋 فراشة,🐊 تمساح,🦜 ببغاء,🐳 حوت,🦘 كنغر,🦔 قنفذ'.split(',');
+const colors='أحمر:d32f2f,أزرق:1565c0,أخضر:2e7d32,أصفر:fdd835,برتقالي:ef6c00,بنفسجي:6a1b9a,وردي:f06292,بني:6d4c41,رمادي:757575,أسود:111111,سماوي:4fc3f7,كحلي:1a237e,زيتي:827717,خمري:880e4f,ذهبي:c9a227,فضي:c0c0c0,تركوازي:00897b,ليموني:c6ff00,نيلي:3949ab,بيج:e8d8b0,عنابي:7b1f2a,مرجاني:ff7f66,فستقي:a5d66a,ليلكي:c5a3e0,خوخي:ffbe98,قرمزي:dc143c,زمردي:50c878,كستنائي:800000,لؤلؤي:eae6da,رصاصي:4f5d66'.split(',');
+const shuffle=a=>{for(let i=a.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[a[i],a[j]]=[a[j],a[i]]}return a};
+let cards,picked,turn,score,tries,helps,busy,timers=[];
+const later=(f,ms)=>timers.push(setTimeout(f,ms));
+const np=()=>+$('mode').value;
+let net=null,deck=[],tints=[],game=0,queued=false,chain=Promise.resolve();
+const canAct=()=>!net||(net.started&&turn===net.me);
+const uid=(()=>{const n=Math.random().toString(36).slice(2,10);try{const v=sessionStorage.getItem('uid')||n;sessionStorage.setItem('uid',v);return v}catch(e){return n}})();
+
+function layout(){
+  const n=+$('size').value, wide=innerWidth>innerHeight;
+  const [c,r]=n===60?(wide?[12,5]:[6,10]):n===50?(wide?[10,5]:[5,10]):(wide&&innerHeight<=500?[8,2]:[4,4]);
+  $('board').style.setProperty('--c',c);$('board').style.setProperty('--r',r);
+}
+function build(){
+  $('board').innerHTML='';$('modal').style.display='none';
+  cards=deck.map((d,i)=>{
+    const [name,hex]=colors[tints[i%tints.length]].split(':');
+    const [r,g,b]=hex.match(/../g).map(x=>parseInt(x,16));
+    const el=document.createElement('button');
+    el.className='card';
+    el.style.background='#'+hex;
+    el.style.color=r*.3+g*.59+b*.11>145?'#111':'#fff';
+    const c={el,animal:animals[d],name,done:false};
+    el.onclick=()=>pick(c);
+    $('board').append(el);draw(c,false);return c;
+  });
+  layout();
+}
+function reset(){timers.forEach(clearTimeout);timers=[];picked=[];busy=false}
+function start(){
+  if(net&&(net.me!==0||!net.started))return;
+  reset();
+  turn=0;score=[0,0,0,0];tries=[0,0,0,0];helps=[0,0,0,0];game=Date.now();
+  const half=+$('size').value/2;
+  const ids=shuffle(animals.map((x,i)=>i)).slice(0,half);
+  deck=shuffle([...ids,...ids]);
+  tints=shuffle(colors.map((x,i)=>i));
+  build();peek(true);
+}
+function draw(c,open){
+  c.open=open;
+  const [icon,...word]=c.animal.split(' ');
+  c.el.classList.toggle('open',open&&!c.done);
+  c.el.classList.toggle('done',c.done);
+  const show=open||c.done;
+  c.el.innerHTML=show?`<span><i>${icon}</i><small>${word.join(' ')}</small></span>`:`<span><b>${c.name}</b></span>`;
+  c.el.setAttribute('aria-label',show?word.join(' '):'بطاقة '+c.name);
+}
+function flip(c,open){c.el.classList.add('flip');draw(c,open);requestAnimationFrame(()=>requestAnimationFrame(()=>c.el.classList.remove('flip')))}
+function update(){
+  [0,1,2,3].forEach(i=>{
+    const e=$('p'+i);
+    e.hidden=i>=np();
+    e.classList.toggle('on',np()>1&&turn===i);
+    const label=np()>1?'اللاعب '+(i+1)+(net&&net.me===i?' (أنت)':''):'النقاط';
+    e.textContent=`${label}: ${score[i]} | محاولات ${tries[i]} | مساعدات ${helps[i]}`;
+  });
+  ['peek','one','two'].forEach(id=>$(id).disabled=busy||!canAct());
+  const guest=!!net&&net.me!==0;
+  $('mode').disabled=!!net;
+  ['size','sec','new'].forEach(id=>$(id).disabled=guest);
+  ['create','code','join'].forEach(id=>$(id).hidden=!!net);
+  $('leave').hidden=!net;
+  $('skip').hidden=!(net&&net.me===0&&net.started&&turn!==0);
+  $('again').textContent=guest?'إغلاق':'العب مرة أخرى';
+}
+function reveal(list,ms){
+  busy=true;update();
+  list.forEach(c=>flip(c,true));push();
+  later(()=>{list.forEach(c=>{if(!picked.includes(c))flip(c,false)});busy=false;update();push()},ms);
+}
+const hidden=()=>cards.filter(c=>!c.done&&!picked.includes(c));
+function peek(force){if(force===true||(canAct()&&!busy))reveal(hidden(),$('sec').value*1000)}
+function pick(c){
+  if(!canAct()||busy||c.done||picked.includes(c))return;
+  flip(c,true);picked.push(c);
+  if(picked.length<2){push();return}
+  const [a,b]=picked;tries[turn]++;busy=true;
+  const match=a.animal===b.animal;
+  update();push();
+  later(()=>{
+    picked=[];
+    if(match){a.done=b.done=true;score[turn]++;flip(a);flip(b)}
+    else{flip(a,false);flip(b,false);turn=(turn+1)%np()}
+    busy=false;update();push();
+    if(cards.every(x=>x.done))finish();
+  },match?500:1000);
+}
+function help(pair){
+  const pool=hidden();
+  if(!canAct()||busy||!pool.length)return;
+  let list;
+  if(picked.length){
+    list=[pool.find(c=>c.animal===picked[0].animal)];
+  }else{
+    const first=shuffle([...pool])[0];
+    list=pair?pool.filter(c=>c.animal===first.animal):[first];
+  }
+  helps[turn]++;reveal(list,1500);
+}
+function finish(){
+  const sc=score.slice(0,np()),max=Math.max(...sc);
+  const win=sc.map((v,i)=>v===max?i+1:0).filter(Boolean);
+  $('title').textContent=np()===1?'أحسنت! وجدت كل الأزواج':win.length>1?'تعادل بين اللاعبين '+win.join(' و'):'فاز اللاعب '+win[0];
+  $('result').textContent=sc.map((v,i)=>`${np()>1?'اللاعب '+(i+1)+': ':''}${v} أزواج في ${tries[i]} محاولة، مع ${helps[i]} مساعدة`).join(' — ');
+  $('modal').style.display='grid';$('again').focus();
+}
+
+/* الغرفة عبر الإنترنت: صاحب الدور وحده يكتب حالة اللعبة والبقية يعرضونها */
+const say=t=>$('msg').textContent=t;
+const fail=()=>say('تعذّر الاتصال بالغرفة. تأكد من تسجيل الدخول ومن منحك صلاحية التفاعل.');
+function push(){
+  if(!net||!net.started||queued)return;
+  queued=true;
+  queueMicrotask(()=>{
+    queued=false;if(!net)return;
+    const ref=net.ref;
+    const state={by:uid,game,deck,tints,turn,score:[...score],tries:[...tries],helps:[...helps],busy,
+      done:cards.flatMap((c,i)=>c.done?[i]:[]),show:cards.flatMap((c,i)=>c.open&&!c.done?[i]:[])};
+    chain=chain.then(()=>ref.update({state})).catch(fail);
+  });
+}
+function apply(d){
+  const x=d.state,fresh=x.game!==game;
+  if(x.game<game||(x.by===uid&&game))return;
+  reset();
+  if(fresh){game=x.game;deck=x.deck;tints=x.tints;$('size').value=deck.length;build()}
+  ({turn,busy}=x);score=[...x.score];tries=[...x.tries];helps=[...x.helps];
+  cards.forEach((c,i)=>{
+    const done=x.done.includes(i),open=x.show.includes(i);
+    if(c.done!==done||c.open!==open){c.done=done;flip(c,open)}
+  });
+  update();
+  if(cards.every(c=>c.done))finish();
+}
+function enter(ref,code,me){
+  net={ref,code,me,started:false};
+  reset();game=0;turn=0;score=[0,0,0,0];tries=[0,0,0,0];helps=[0,0,0,0];
+  $('board').innerHTML='';$('modal').style.display='none';cards=[];
+  net.stop=ref.onSnapshot(snap=>{
+    if(!net||!snap.exists)return;
+    const d=snap.data();
+    $('mode').value=d.np;
+    const full=d.ids.length>=d.np;
+    say(`الغرفة ${code} — `+(full?'اللعبة جارية':`بانتظار اللاعبين (${d.ids.length} من ${d.np})`));
+    const first=full&&!net.started;
+    net.started=full;
+    if(d.state)apply(d);else if(first&&me===0)start();else update();
+  },fail);
+  update();
+}
+async function database(){
+  const db=window.claude?await window.claude.use('db'):null;
+  if(!db)say('اللعب عبر الإنترنت يعمل في الصفحة المنشورة ولمن سجّل الدخول.');
+  return db;
+}
+$('create').onclick=async()=>{
+  say('جارٍ الاتصال…');
+  try{
+    const db=await database();if(!db)return;
+    let code,ref;
+    do{code=String(1000+Math.random()*9000|0);ref=db.doc('rooms/'+code)}while((await ref.get()).exists);
+    const n=Math.max(2,np());
+    await ref.set({np:n,ids:[uid]});
+    enter(ref,code,0);
+  }catch(e){fail()}
+};
+$('join').onclick=async()=>{
+  const code=$('code').value.trim();
+  if(!/^\d{4}$/.test(code))return say('اكتب رمز الغرفة المكوّن من 4 أرقام.');
+  say('جارٍ الاتصال…');
+  try{
+    const db=await database();if(!db)return;
+    const ref=db.doc('rooms/'+code),snap=await ref.get();
+    if(!snap.exists)return say('لا توجد غرفة بهذا الرمز.');
+    const d=snap.data(),ids=[...d.ids];
+    let me=ids.indexOf(uid);
+    if(me<0){
+      if(ids.length>=d.np)return say('الغرفة ممتلئة.');
+      me=ids.push(uid)-1;
+      await ref.update({ids});
+    }
+    enter(ref,code,me);
+  }catch(e){fail()}
+};
+$('leave').onclick=()=>{net.stop();net=null;say('');start()};
+$('skip').onclick=()=>{
+  reset();game=Date.now();turn=(turn+1)%np();
+  cards.forEach(c=>{if(c.open&&!c.done)flip(c,false)});
+  update();push();
+};
+$('new').onclick=$('mode').onchange=$('size').onchange=start;
+$('again').onclick=()=>{if(net&&net.me!==0)$('modal').style.display='none';else start()};
+$('peek').onclick=()=>peek();
+$('one').onclick=()=>help(false);
+$('two').onclick=()=>help(true);
+addEventListener('resize',layout);
+start();
+</script>
+</body>
+</html>
